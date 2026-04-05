@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Poker Advisor v3 — Texas Hold'em Helper</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=DM+Mono:wght@400;500&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ── ROOT ────────────────────────────────────────── */
+:root {
+  --felt:      #0c1e0f;
+  --felt-mid:  #152a18;
+  --gold:      #c9a84c;
+  --gold-lt:   #e8cc80;
+  --gold-dim:  rgba(201,168,76,0.22);
+  --cream:     #f0e2c0;
+  --cream-dim: #b8a880;
+  --red:       #bf3030;
+  --red-lt:    #e05050;
+  --green:     #2ecc71;
+  --card-bg:   #fefcf8;
+  --border:    rgba(201,168,76,0.2);
+  --panel:     rgba(0,0,0,0.3);
+  --quiz-blur: blur(6px);
+}
+*, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
+body {
+  background: var(--felt);
+  color: var(--cream);
+  font-family: 'Outfit', sans-serif;
+  min-height: 100vh;
+  background-image:
+    radial-gradient(ellipse 60% 80% at 10% 60%, rgba(28,59,32,0.5) 0%, transparent 65%),
+    radial-gradient(ellipse 50% 60% at 90% 20%, rgba(20,48,22,0.4) 0%, transparent 60%),
+    url("data:image/svg+xml,%3Csvg width='80' height='80' xmlns='http://www.w3.org/2000/svg'%3E%3Ccircle cx='40' cy='40' r='1.5' fill='rgba(201,168,76,0.03)'/%3E%3C/svg%3E");
+  padding-bottom: 3rem;
+}
+
+/* ── HEADER ──────────────────────────────────────── */
+header {
+  text-align:center; padding:1.8rem 1rem 1.2rem;
+  border-bottom:1px solid var(--border);
+  background:linear-gradient(to bottom,rgba(0,0,0,0.45),transparent);
+  margin-bottom:0.5rem;
+}
+header h1 {
+  font-family:'Playfair Display',serif;
+  font-size:clamp(1.8rem,4vw,2.8rem); font-weight:900;
+  color:var(--gold); letter-spacing:0.04em;
+  text-shadow:0 2px 24px rgba(201,168,76,0.35);
+}
+header h1 .suit { display:inline-block; animation:suitFloat 4s ease-in-out infinite; }
+header h1 .suit:last-child { animation-delay:2s; }
+@keyframes suitFloat { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-4px)} }
+header p { color:var(--cream-dim); font-size:0.78rem; margin-top:0.35rem; letter-spacing:0.18em; text-transform:uppercase; font-weight:300; }
+
+/* ── TOOLBAR ─────────────────────────────────────── */
+.toolbar {
+  max-width:1260px; margin:0.9rem auto 0; padding:0 1.25rem;
+  display:flex; gap:0.6rem; flex-wrap:wrap; align-items:center;
+}
+.tb-group { display:flex; gap:0.45rem; align-items:center; }
+.tb-sep { width:1px; height:28px; background:var(--border); margin:0 0.3rem; flex-shrink:0; }
+.tb-label { font-size:0.65rem; color:var(--cream-dim); text-transform:uppercase; letter-spacing:0.12em; }
+
+.btn {
+  padding:0.38rem 0.9rem; border-radius:8px; border:1px solid;
+  cursor:pointer; font-family:'Outfit',sans-serif; font-size:0.78rem;
+  font-weight:500; transition:all 0.18s; white-space:nowrap;
+}
+.btn-deal {
+  background:rgba(201,168,76,0.12); border-color:rgba(201,168,76,0.4);
+  color:var(--gold-lt);
+}
+.btn-deal:hover { background:rgba(201,168,76,0.22); border-color:var(--gold); }
+.btn-stage {
+  background:rgba(52,152,219,0.1); border-color:rgba(52,152,219,0.35);
+  color:#7ec8e3;
+}
+.btn-stage:hover { background:rgba(52,152,219,0.2); }
+.btn-stage:disabled { opacity:0.3; cursor:not-allowed; }
+.btn-reset {
+  background:transparent; border-color:rgba(192,57,43,0.35); color:rgba(224,80,80,0.7);
+}
+.btn-reset:hover { background:rgba(192,57,43,0.15); color:#e05050; border-color:rgba(192,57,43,0.6); }
+.btn-quiz {
+  background:rgba(155,89,182,0.12); border-color:rgba(155,89,182,0.4); color:#c39bd3;
+}
+.btn-quiz.active { background:rgba(155,89,182,0.28); border-color:#9b59b6; color:#d7aef0; }
+.btn-quiz:hover { background:rgba(155,89,182,0.22); }
+
+/* ── LAYOUT ──────────────────────────────────────── */
+.wrap {
+  max-width:1260px; margin:0.9rem auto 0; padding:0 1.25rem;
+  display:grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1fr) 220px;
+  grid-template-rows: auto auto auto;
+  gap:1rem;
+}
+.full   { grid-column:1/-1; }
+.col-l  { grid-column:1/2; }
+.col-m  { grid-column:2/3; }
+.col-r  { grid-column:3/4; grid-row:1/3; }  /* hand chart spans rows 1+2 */
+
+/* ── PANELS ──────────────────────────────────────── */
+.panel {
+  background:var(--panel); border:1px solid var(--border);
+  border-radius:18px; padding:1.3rem; backdrop-filter:blur(12px);
+}
+.panel-title {
+  font-family:'Playfair Display',serif; font-size:0.76rem;
+  color:var(--gold); text-transform:uppercase; letter-spacing:0.18em;
+  margin-bottom:1rem; display:flex; align-items:center; gap:0.6rem;
+}
+.panel-title::after { content:''; flex:1; height:1px; background:var(--border); }
+
+/* ── CARD SLOTS ──────────────────────────────────── */
+.slots-row { display:flex; gap:0.6rem; flex-wrap:wrap; align-items:flex-end; }
+.slot-group { display:flex; flex-direction:column; gap:0.3rem; }
+.slot-group-label { font-size:0.6rem; color:var(--gold); text-transform:uppercase; letter-spacing:0.12em; }
+.card-slot {
+  width:66px; height:96px;
+  border:2px dashed rgba(201,168,76,0.28); border-radius:10px;
+  display:flex; align-items:center; justify-content:center;
+  cursor:pointer;
+  transition:border-color 0.2s,box-shadow 0.2s,background 0.2s,transform 0.15s;
+  background:rgba(0,0,0,0.18); position:relative; overflow:visible;
+}
+.card-slot:hover { border-color:rgba(201,168,76,0.55); background:rgba(201,168,76,0.06); }
+.card-slot.active {
+  border-color:var(--gold); border-style:solid;
+  background:rgba(201,168,76,0.1);
+  box-shadow:0 0 0 3px rgba(201,168,76,0.15),0 0 20px rgba(201,168,76,0.2);
+  animation:slotPulse 1.6s ease-in-out infinite;
+}
+.card-slot.drag-over {
+  border-color:var(--gold-lt)!important; border-style:solid!important;
+  background:rgba(201,168,76,0.18)!important; animation:none!important; transform:scale(1.08);
+}
+.card-slot.drag-reject {
+  border-color:var(--red-lt)!important; border-style:solid!important;
+  background:rgba(192,57,43,0.12)!important; animation:none!important;
+}
+@keyframes slotPulse {
+  0%,100%{box-shadow:0 0 0 3px rgba(201,168,76,0.15),0 0 18px rgba(201,168,76,0.2)}
+  50%{box-shadow:0 0 0 3px rgba(201,168,76,0.3),0 0 28px rgba(201,168,76,0.35)}
+}
+.slot-placeholder { font-size:0.6rem; color:var(--cream-dim); text-align:center; line-height:1.5; }
+.slot-placeholder .slot-icon { font-size:1.25rem; display:block; opacity:0.38; margin-bottom:0.15rem; }
+
+/* ── PLAYING CARDS ───────────────────────────────── */
+.playing-card {
+  width:62px; height:92px; background:var(--card-bg); border-radius:9px;
+  box-shadow:0 4px 14px rgba(0,0,0,0.55);
+  padding:4px 5px; position:relative;
+  font-family:'DM Mono',monospace; cursor:pointer;
+  transition:transform 0.15s; flex-shrink:0;
+}
+.playing-card:hover { transform:scale(1.05); }
+.playing-card .c-rank { font-size:0.95rem; font-weight:600; line-height:1; }
+.playing-card .c-suit-sm { font-size:0.62rem; }
+.playing-card .c-center { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); font-size:1.5rem; line-height:1; }
+.playing-card .c-bl { position:absolute; bottom:4px; right:5px; transform:rotate(180deg); text-align:left; }
+.playing-card .c-bl .c-rank { font-size:0.82rem; }
+.playing-card .c-bl .c-suit-sm { font-size:0.58rem; }
+.playing-card.red   { color:var(--red); }
+.playing-card.black { color:#1a1a1a; }
+.playing-card .remove-overlay {
+  position:absolute; inset:0; background:rgba(180,40,40,0.88); border-radius:8px;
+  display:flex; align-items:center; justify-content:center;
+  font-size:0.7rem; color:#fff; font-weight:600;
+  opacity:0; transition:opacity 0.15s; pointer-events:none;
+  letter-spacing:0.05em; font-family:'Outfit',sans-serif;
+}
+.playing-card:hover .remove-overlay { opacity:1; }
+
+/* ── CARD PICKER ─────────────────────────────────── */
+.picker-prompt {
+  text-align:center; font-size:0.8rem; padding:0.55rem 1rem;
+  border-radius:8px; margin-bottom:1rem; transition:all 0.3s;
+}
+.picker-prompt.idle { background:rgba(0,0,0,0.2); color:rgba(180,160,110,0.5); border:1px dashed rgba(201,168,76,0.15); }
+.picker-prompt.ready { background:rgba(201,168,76,0.1); color:var(--cream); border:1px solid var(--border); }
+.suit-row { display:flex; align-items:center; gap:0.3rem; margin-bottom:0.4rem; }
+.suit-badge { width:24px; font-size:1.1rem; text-align:center; flex-shrink:0; line-height:1; }
+.suit-badge.red   { color:#e05050; }
+.suit-badge.black { color:#ccc; }
+.picker-card {
+  width:43px; height:58px; background:var(--card-bg); border-radius:7px;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px;
+  cursor:grab; font-family:'DM Mono',monospace; font-size:0.76rem; font-weight:600;
+  box-shadow:0 2px 8px rgba(0,0,0,0.45);
+  transition:transform 0.15s,box-shadow 0.15s,opacity 0.25s;
+  user-select:none; flex-shrink:0;
+}
+.picker-card .p-suit { font-size:0.82rem; line-height:1; }
+.picker-card.red   { color:var(--red); }
+.picker-card.black { color:#111; }
+.picker-card:hover:not(.used) { transform:translateY(-5px); box-shadow:0 8px 18px rgba(0,0,0,0.55); }
+.picker-card.used { opacity:0.15; cursor:not-allowed; transform:none!important; pointer-events:none; }
+.picker-card.dragging { opacity:0.3; transform:scale(0.93)!important; cursor:grabbing; }
+
+/* ── HAND RANKINGS CHART ─────────────────────────── */
+.hand-chart { display:flex; flex-direction:column; gap:0.35rem; }
+.hr-row {
+  display:flex; align-items:center; gap:0.55rem;
+  padding:0.42rem 0.65rem; border-radius:10px;
+  border:1px solid transparent;
+  transition:background 0.3s,border-color 0.3s,box-shadow 0.3s,transform 0.25s;
+  cursor:default;
+}
+.hr-row .hr-rank {
+  font-family:'DM Mono',monospace; font-size:0.6rem;
+  color:var(--cream-dim); width:14px; text-align:right; flex-shrink:0;
+}
+.hr-row .hr-suits { font-size:0.82rem; flex-shrink:0; letter-spacing:-0.04em; line-height:1; }
+.hr-row .hr-name { font-size:0.75rem; font-weight:500; color:var(--cream-dim); flex:1; transition:color 0.3s; }
+.hr-row .hr-best-tag {
+  font-size:0.58rem; text-transform:uppercase; letter-spacing:0.1em;
+  padding:0.1rem 0.4rem; border-radius:10px;
+  background:rgba(201,168,76,0.2); color:var(--gold);
+  border:1px solid rgba(201,168,76,0.4);
+  opacity:0; transition:opacity 0.3s;
+  white-space:nowrap;
+}
+
+/* Active hand highlight */
+.hr-row.hr-active {
+  background:rgba(201,168,76,0.1);
+  border-color:rgba(201,168,76,0.5);
+  box-shadow:0 0 12px rgba(201,168,76,0.2), inset 0 0 8px rgba(201,168,76,0.05);
+  transform:translateX(2px);
+}
+.hr-row.hr-active .hr-name { color:var(--gold-lt); font-weight:600; }
+.hr-row.hr-active .hr-best-tag { opacity:1; }
+
+/* Tier colors */
+.hr-row.tier-elite  .hr-suits { color:#f1c40f; }
+.hr-row.tier-strong .hr-suits { color:#e67e22; }
+.hr-row.tier-mid    .hr-suits { color:#3498db; }
+.hr-row.tier-base   .hr-suits { color:var(--cream-dim); }
+
+/* ── ANALYSIS GRID ───────────────────────────────── */
+.analysis-grid { display:grid; grid-template-columns:1fr 1fr 1.45fr 1fr; gap:1rem; }
+.a-card {
+  background:var(--panel); border:1px solid var(--border);
+  border-radius:16px; padding:1.2rem; backdrop-filter:blur(12px);
+  position:relative; overflow:hidden;
+}
+.a-title {
+  font-size:0.7rem; color:var(--gold); text-transform:uppercase;
+  letter-spacing:0.15em; margin-bottom:0.85rem; display:flex; align-items:center; gap:0.5rem;
+}
+.a-title::after { content:''; flex:1; height:1px; background:var(--border); }
+.empty-msg { font-size:0.78rem; color:rgba(184,168,128,0.4); font-style:italic; line-height:1.5; }
+
+/* Quiz overlay */
+.quiz-overlay {
+  position:absolute; inset:0; border-radius:16px;
+  background:rgba(12,30,15,0.82); backdrop-filter:var(--quiz-blur);
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:0.6rem; opacity:0; pointer-events:none; transition:opacity 0.3s; z-index:10;
+}
+.quiz-overlay .qo-icon { font-size:1.6rem; opacity:0.6; }
+.quiz-overlay .qo-label { font-size:0.75rem; color:var(--cream-dim); letter-spacing:0.1em; text-transform:uppercase; }
+.quiz-overlay .qo-reveal {
+  background:rgba(155,89,182,0.18); border:1px solid rgba(155,89,182,0.5);
+  color:#c39bd3; padding:0.3rem 0.85rem; border-radius:8px;
+  cursor:pointer; font-family:'Outfit',sans-serif; font-size:0.75rem;
+  transition:all 0.2s; margin-top:0.25rem;
+}
+.quiz-overlay .qo-reveal:hover { background:rgba(155,89,182,0.32); color:#d7aef0; }
+body.quiz-mode .a-card.quiz-hidden .quiz-overlay { opacity:1; pointer-events:all; }
+body.quiz-mode .a-card.quiz-hidden .a-inner { filter:blur(4px); pointer-events:none; user-select:none; }
+body.quiz-mode .a-card.quiz-revealed .quiz-overlay { opacity:0; pointer-events:none; }
+body.quiz-mode .a-card.quiz-revealed .a-inner { filter:none; }
+.a-inner { transition:filter 0.25s; }
+
+/* Hand strength */
+.hand-name { font-family:'Playfair Display',serif; font-size:1.3rem; font-weight:700; color:var(--cream); margin-bottom:0.3rem; }
+.rank-bar-bg { height:5px; border-radius:3px; background:rgba(255,255,255,0.08); overflow:hidden; margin:0.5rem 0; }
+.rank-bar-fill { height:100%; border-radius:3px; transition:width 0.6s cubic-bezier(.4,0,.2,1); background:linear-gradient(to right,#3498db,#2ecc71,#f39c12,#e74c3c); }
+.hand-sub { font-size:0.76rem; color:var(--cream-dim); line-height:1.45; }
+
+/* Outs */
+.outs-stats { display:flex; gap:1.1rem; align-items:flex-end; margin-bottom:0.7rem; }
+.big-stat { line-height:1; }
+.big-num { font-family:'DM Mono',monospace; font-size:1.9rem; font-weight:500; color:var(--gold-lt); }
+.big-lbl { font-size:0.68rem; color:var(--cream-dim); margin-top:0.15rem; }
+.outs-breakdown { display:flex; flex-direction:column; gap:0.4rem; }
+.out-row { display:grid; grid-template-columns:1fr auto; align-items:center; gap:0.4rem; font-size:0.73rem; }
+.out-row-label { color:var(--cream-dim); }
+.out-row-count { font-family:'DM Mono',monospace; color:var(--gold-lt); font-size:0.74rem; text-align:right; white-space:nowrap; }
+.out-mini-bar-bg { grid-column:1/-1; height:3px; background:rgba(255,255,255,0.06); border-radius:2px; overflow:hidden; margin-top:-0.1rem; }
+.out-mini-bar-fill { height:100%; border-radius:2px; background:linear-gradient(to right,rgba(201,168,76,0.4),var(--gold)); transition:width 0.5s ease; }
+.rule-note { font-size:0.7rem; color:var(--cream-dim); line-height:1.5; margin-top:0.55rem; border-top:1px solid var(--border); padding-top:0.5rem; }
+
+/* Strategy */
+.action-badge { display:inline-block; padding:0.2rem 0.75rem; border-radius:20px; font-size:0.7rem; font-weight:600; text-transform:uppercase; letter-spacing:0.12em; margin-bottom:0.65rem; }
+.badge-fold  { background:rgba(192,57,43,0.2);  color:#e05050; border:1px solid rgba(224,80,80,0.35); }
+.badge-call  { background:rgba(241,196,15,0.2); color:#f1c40f; border:1px solid rgba(241,196,15,0.35); }
+.badge-raise { background:rgba(46,204,113,0.2); color:#2ecc71; border:1px solid rgba(46,204,113,0.35); }
+.badge-check { background:rgba(52,152,219,0.2); color:#3498db; border:1px solid rgba(52,152,219,0.35); }
+.tip-section { margin-bottom:0.6rem; }
+.tip-label { font-size:0.63rem; text-transform:uppercase; letter-spacing:0.12em; color:var(--gold); margin-bottom:0.22rem; font-weight:600; }
+.tip-text  { font-size:0.78rem; line-height:1.6;  color:var(--cream); }
+.tip-watch { font-size:0.76rem; line-height:1.55; color:rgba(232,204,128,0.78); }
+.tip-note  { font-size:0.72rem; line-height:1.5;  color:var(--cream-dim); border-top:1px solid var(--border); padding-top:0.48rem; margin-top:0.48rem; }
+
+/* Pot odds */
+.pot-field { display:flex; align-items:center; gap:0.5rem; margin-bottom:0.5rem; }
+.pot-field label { font-size:0.73rem; color:var(--cream-dim); width:58px; flex-shrink:0; }
+.pot-field input {
+  flex:1; background:rgba(0,0,0,0.3); border:1px solid var(--border);
+  border-radius:7px; color:var(--cream); padding:0.3rem 0.5rem;
+  font-family:'DM Mono',monospace; font-size:0.8rem; outline:none; transition:border-color 0.2s; width:100%;
+}
+.pot-field input:focus { border-color:var(--gold); }
+.pot-result { font-size:0.78rem; color:var(--cream-dim); line-height:1.65; margin-top:0.5rem; }
+.pot-result .good { color:var(--green); font-weight:500; }
+.pot-result .bad  { color:var(--red-lt); font-weight:500; }
+
+/* Stage pill */
+.stage-pill {
+  display:inline-block; padding:0.16rem 0.6rem; border-radius:20px; font-size:0.66rem;
+  color:var(--gold); background:rgba(201,168,76,0.12); border:1px solid var(--border);
+  letter-spacing:0.1em; text-transform:uppercase; margin-left:0.45rem;
+}
+
+/* Quiz mode banner */
+.quiz-banner {
+  display:none; max-width:1260px; margin:0.5rem auto 0; padding:0 1.25rem;
+}
+.quiz-banner-inner {
+  background:rgba(155,89,182,0.12); border:1px solid rgba(155,89,182,0.35);
+  border-radius:12px; padding:0.6rem 1.1rem;
+  display:flex; align-items:center; gap:0.7rem;
+  font-size:0.8rem; color:#c39bd3;
+}
+.quiz-banner-inner .qb-icon { font-size:1.1rem; }
+body.quiz-mode .quiz-banner { display:block; }
+
+/* Drag ghost */
+#dragGhost {
+  position:fixed; top:-200px; left:-200px; width:50px; height:68px;
+  background:var(--card-bg); border-radius:8px;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px;
+  font-family:'DM Mono',monospace; font-size:0.88rem; font-weight:700;
+  box-shadow:0 8px 24px rgba(0,0,0,0.7); pointer-events:none; z-index:9999;
+}
+#dragGhost.red   { color:var(--red); }
+#dragGhost.black { color:#111; }
+
+/* ── RESPONSIVE ──────────────────────────────────── */
+@media (max-width:1000px) {
+  .wrap { grid-template-columns:1fr 1fr; }
+  .col-r { grid-column:1/-1; grid-row:auto; }
+  .hand-chart { flex-direction:row; flex-wrap:wrap; gap:0.4rem; }
+  .hr-row { flex:1 1 calc(50% - 0.2rem); min-width:140px; }
+  .analysis-grid { grid-template-columns:1fr 1fr; }
+}
+@media (max-width:680px) {
+  .wrap { grid-template-columns:1fr; }
+  .col-l,.col-m { grid-column:1/-1; }
+  .analysis-grid { grid-template-columns:1fr; }
+  .picker-card { width:36px; height:50px; font-size:0.66rem; }
+  .picker-card .p-suit { font-size:0.7rem; }
+  .suit-badge { width:20px; font-size:0.95rem; }
+}
+</style>
+</head>
+<body>
+
+<div id="dragGhost"><span id="dg-rank"></span><span id="dg-suit" style="font-size:0.95rem"></span></div>
+
+<header>
+  <h1><span class="suit">&#9824;</span> Poker Advisor <span class="suit">&#9829;</span></h1>
+  <p>Texas Hold'em Training &amp; Strategy Guide &nbsp;&middot;&nbsp; v3</p>
+</header>
+
+<!-- TOOLBAR -->
+<div class="toolbar">
+  <span class="tb-label">Deal:</span>
+  <div class="tb-group">
+    <button class="btn btn-deal" onclick="dealStage('hole')" title="Deal 2 random hole cards">&#127136; Hole Cards</button>
+    <button class="btn btn-stage" id="btnFlop"  onclick="dealStage('flop')"  disabled title="Deal the flop (requires hole cards)">+ Flop</button>
+    <button class="btn btn-stage" id="btnTurn"  onclick="dealStage('turn')"  disabled title="Deal the turn">+ Turn</button>
+    <button class="btn btn-stage" id="btnRiver" onclick="dealStage('river')" disabled title="Deal the river">+ River</button>
+    <button class="btn btn-deal"  onclick="dealStage('all')"  title="Deal a complete random hand">&#127183; Full Hand</button>
+  </div>
+  <div class="tb-sep"></div>
+  <button class="btn btn-reset" onclick="resetAll()">&#8634; Reset</button>
+  <div class="tb-sep"></div>
+  <button class="btn btn-quiz" id="quizBtn" onclick="toggleQuiz()" title="Hide hints to test your knowledge">&#127299; Quiz Mode</button>
+</div>
+
+<!-- Quiz banner -->
+<div class="quiz-banner">
+  <div class="quiz-banner-inner">
+    <span class="qb-icon">&#127299;</span>
+    <span><strong>Quiz Mode is ON</strong> &mdash; the analysis panels are hidden. Use "Reveal" on any panel to check your answer, or click Quiz Mode again to turn it off.</span>
+  </div>
+</div>
+
+<!-- MAIN WRAP -->
+<div class="wrap">
+
+  <!-- Hole Cards -->
+  <div class="panel col-l">
+    <div class="panel-title">Your Hole Cards</div>
+    <div class="slots-row">
+      <div class="slot-group"><div class="slot-group-label">Card 1</div><div class="card-slot" id="h0"></div></div>
+      <div class="slot-group"><div class="slot-group-label">Card 2</div><div class="card-slot" id="h1"></div></div>
+    </div>
+  </div>
+
+  <!-- Community Cards -->
+  <div class="panel col-m">
+    <div class="panel-title">Community Cards <span class="stage-pill" id="stagePill">Pre-Flop</span></div>
+    <div class="slots-row">
+      <div class="slot-group">
+        <div class="slot-group-label">Flop</div>
+        <div style="display:flex;gap:0.4rem">
+          <div class="card-slot" id="c0"></div>
+          <div class="card-slot" id="c1"></div>
+          <div class="card-slot" id="c2"></div>
+        </div>
+      </div>
+      <div class="slot-group"><div class="slot-group-label">Turn</div><div class="card-slot" id="c3"></div></div>
+      <div class="slot-group"><div class="slot-group-label">River</div><div class="card-slot" id="c4"></div></div>
+    </div>
+  </div>
+
+  <!-- Hand Rankings Chart (right column, spans rows) -->
+  <div class="panel col-r" style="height:fit-content">
+    <div class="panel-title">Hand Rankings</div>
+    <div class="hand-chart" id="handChart"></div>
+  </div>
+
+  <!-- Card Picker (spans cols 1-2) -->
+  <div class="panel" style="grid-column:1/3">
+    <div class="panel-title">Card Picker &mdash; click a slot to activate, then click or drag a card</div>
+    <div class="picker-prompt idle" id="pickerPrompt">Click a card slot above, or drag any card directly onto a slot</div>
+    <div id="pickerGrid"></div>
+  </div>
+
+  <!-- ANALYSIS (full width) -->
+  <div class="full analysis-grid">
+
+    <!-- Hand Strength -->
+    <div class="a-card quiz-hidden" id="acStrength">
+      <div class="quiz-overlay">
+        <div class="qo-icon">&#128065;</div>
+        <div class="qo-label">What's your hand?</div>
+        <button class="qo-reveal" onclick="revealPanel('acStrength')">Reveal</button>
+      </div>
+      <div class="a-inner">
+        <div class="a-title">Hand Strength</div>
+        <div id="aStrength"><p class="empty-msg">Deal your hole cards to begin</p></div>
+      </div>
+    </div>
+
+    <!-- Outs & Equity -->
+    <div class="a-card quiz-hidden" id="acOuts">
+      <div class="quiz-overlay">
+        <div class="qo-icon">&#127921;</div>
+        <div class="qo-label">How many outs?</div>
+        <button class="qo-reveal" onclick="revealPanel('acOuts')">Reveal</button>
+      </div>
+      <div class="a-inner">
+        <div class="a-title">Outs &amp; Equity</div>
+        <div id="aOuts"><p class="empty-msg">Available after flop is dealt</p></div>
+      </div>
+    </div>
+
+    <!-- Strategy -->
+    <div class="a-card quiz-hidden" id="acStrategy">
+      <div class="quiz-overlay">
+        <div class="qo-icon">&#9878;</div>
+        <div class="qo-label">What's your move?</div>
+        <button class="qo-reveal" onclick="revealPanel('acStrategy')">Reveal</button>
+      </div>
+      <div class="a-inner">
+        <div class="a-title">Strategy Tip</div>
+        <div id="aStrategy"><p class="empty-msg">Advice appears as cards are dealt</p></div>
+      </div>
+    </div>
+
+    <!-- Pot Odds (never hidden — it's input-based) -->
+    <div class="a-card">
+      <div class="a-title">Pot Odds</div>
+      <div class="pot-field"><label>Pot Size</label><input type="number" id="potSize" placeholder="e.g. 100" min="0" oninput="runAnalysis()"></div>
+      <div class="pot-field"><label>Bet to Call</label><input type="number" id="betSize" placeholder="e.g. 25" min="0" oninput="runAnalysis()"></div>
+      <div class="pot-result" id="aPotOdds"><span class="empty-msg">Enter amounts above to calculate</span></div>
+    </div>
+
+  </div>
+</div><!-- .wrap -->
+
+<script>
+'use strict';
+
+/* ── CONSTANTS ─────────────────────────────────────────────────────────────── */
+const RANKS = ['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
+const SUITS = ['\u2660','\u2665','\u2666','\u2663'];
+const SUIT_COLOR = {'\u2660':'black','\u2665':'red','\u2666':'red','\u2663':'black'};
+const RV = {'2':2,'3':3,'4':4,'5':5,'6':6,'7':7,'8':8,'9':9,'10':10,'J':11,'Q':12,'K':13,'A':14};
+
+// Hand rankings metadata for chart
+const HAND_RANKS = [
+  { rank:9, name:'Royal Flush',     suits:'\u2660\u2665\u2666\u2663', example:'A K Q J 10', tier:'tier-elite',  tip:'A-K-Q-J-10 all same suit' },
+  { rank:8, name:'Straight Flush',  suits:'\u2665\u2665\u2665\u2665', example:'9 8 7 6 5\u2665', tier:'tier-elite',  tip:'5 in a row, same suit' },
+  { rank:7, name:'Four of a Kind',  suits:'\u2660\u2665\u2666\u2663', example:'A A A A',     tier:'tier-elite',  tip:'Same rank, all 4 suits' },
+  { rank:6, name:'Full House',      suits:'\u2660\u2665\u2666',       example:'K K K Q Q',   tier:'tier-strong', tip:'Three of a kind + a pair' },
+  { rank:5, name:'Flush',           suits:'\u2665\u2665\u2665\u2665', example:'Any 5\u2665',  tier:'tier-strong', tip:'5 cards, same suit' },
+  { rank:4, name:'Straight',        suits:'\u2660\u2665\u2666\u2663', example:'8 7 6 5 4',   tier:'tier-strong', tip:'5 in a row, mixed suits' },
+  { rank:3, name:'Three of a Kind', suits:'\u2660\u2665\u2666',       example:'7 7 7',        tier:'tier-mid',    tip:'Three cards of same rank' },
+  { rank:2, name:'Two Pair',        suits:'\u2660\u2665\u2666\u2663', example:'J J 4 4',      tier:'tier-mid',    tip:'Two different pairs' },
+  { rank:1, name:'One Pair',        suits:'\u2660\u2665',             example:'Q Q',          tier:'tier-base',   tip:'Two cards of same rank' },
+  { rank:0, name:'High Card',       suits:'\u2660',                   example:'A K J 9 7',    tier:'tier-base',   tip:'No combination — highest card wins' },
+];
+
+function cardId(r,s){ return r+s; }
+function rankLabel(v){ return {11:'Jack',12:'Queen',13:'King',14:'Ace'}[v]||String(v); }
+
+/* ── STATE ─────────────────────────────────────────────────────────────────── */
+let handCards = [null,null];
+let commCards = [null,null,null,null,null];
+let activeSlot = null;
+let dragData   = null;
+let quizMode   = false;
+
+/* ── HAND CHART ────────────────────────────────────────────────────────────── */
+function buildHandChart(){
+  const chart = document.getElementById('handChart');
+  chart.innerHTML = '';
+  HAND_RANKS.forEach((h,i) => {
+    const row = document.createElement('div');
+    row.className = `hr-row ${h.tier}`;
+    row.id = `hr${h.rank}`;
+    row.title = h.tip;
+    row.innerHTML =
+      `<span class="hr-rank">${10-i}</span>`+
+      `<span class="hr-suits">${h.suits}</span>`+
+      `<span class="hr-name">${h.name}</span>`+
+      `<span class="hr-best-tag">&#9733; Best</span>`;
+    chart.appendChild(row);
+  });
+}
+
+function updateHandChart(bestRank){
+  document.querySelectorAll('.hr-row').forEach(el => el.classList.remove('hr-active'));
+  if(bestRank !== null && bestRank !== undefined){
+    const el = document.getElementById('hr'+bestRank);
+    if(el){
+      el.classList.add('hr-active');
+      // smooth scroll into view inside the panel (no-op if already visible)
+      el.scrollIntoView({ block:'nearest', behavior:'smooth' });
+    }
+  }
+}
+
+/* ── QUIZ MODE ─────────────────────────────────────────────────────────────── */
+function toggleQuiz(){
+  quizMode = !quizMode;
+  document.body.classList.toggle('quiz-mode', quizMode);
+  document.getElementById('quizBtn').classList.toggle('active', quizMode);
+  // Reset all panels to hidden when entering quiz mode
+  if(quizMode){
+    ['acStrength','acOuts','acStrategy'].forEach(id=>{
+      document.getElementById(id).classList.remove('quiz-revealed');
+      document.getElementById(id).classList.add('quiz-hidden');
+    });
+  }
+}
+function revealPanel(id){
+  const el = document.getElementById(id);
+  el.classList.remove('quiz-hidden');
+  el.classList.add('quiz-revealed');
+}
+
+/* ── RANDOM DEAL ────────────────────────────────────────────────────────────── */
+function shuffle(arr){ for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]];} return arr; }
+
+function buildFullDeck(){
+  const deck=[];
+  for(const s of SUITS) for(const r of RANKS) deck.push({rank:r,suit:s,id:cardId(r,s),color:SUIT_COLOR[s]});
+  return shuffle(deck);
+}
+
+function getUsedIds(){
+  const used = new Set();
+  handCards.forEach(c=>c&&used.add(c.id));
+  commCards.forEach(c=>c&&used.add(c.id));
+  return used;
+}
+
+function dealStage(stage){
+  const used = getUsedIds();
+  const deck = buildFullDeck().filter(c=>!used.has(c.id));
+  let i=0;
+
+  const pick = () => deck[i++];
+
+  if(stage==='hole' || stage==='all'){
+    handCards[0]=pick(); handCards[1]=pick();
+  }
+  if(stage==='flop' || stage==='all'){
+    commCards[0]=pick(); commCards[1]=pick(); commCards[2]=pick();
+  }
+  if(stage==='turn' || stage==='all'){
+    commCards[3]=pick();
+  }
+  if(stage==='river' || stage==='all'){
+    commCards[4]=pick();
+  }
+
+  // Reset quiz reveals when new cards dealt
+  if(quizMode){
+    ['acStrength','acOuts','acStrategy'].forEach(id=>{
+      document.getElementById(id).classList.remove('quiz-revealed');
+      document.getElementById(id).classList.add('quiz-hidden');
+    });
+  }
+
+  activeSlot=null;
+  renderAllSlots(); refreshPickerUsed(); updatePrompt(); updateDealButtons(); runAnalysis();
+}
+
+function updateDealButtons(){
+  const holeDealt = handCards.every(Boolean);
+  const flopDealt = commCards[0]&&commCards[1]&&commCards[2];
+  const turnDealt = commCards[3];
+  document.getElementById('btnFlop').disabled  = !holeDealt || !!flopDealt;
+  document.getElementById('btnTurn').disabled  = !flopDealt || !!turnDealt;
+  document.getElementById('btnRiver').disabled = !turnDealt || !!commCards[4];
+}
+
+/* ── SLOT HELPERS ──────────────────────────────────────────────────────────── */
+function slotEl(t,i){ return document.getElementById(t+i); }
+function setActive(type,idx){
+  if(activeSlot&&activeSlot.type===type&&activeSlot.idx===idx){ activeSlot=null; }
+  else { activeSlot={type,idx}; }
+  updateSlotHighlights(); updatePrompt();
+}
+function updateSlotHighlights(){
+  document.querySelectorAll('.card-slot').forEach(el=>el.classList.remove('active'));
+  if(activeSlot){ const el=slotEl(activeSlot.type,activeSlot.idx); if(el)el.classList.add('active'); }
+}
+function updatePrompt(){
+  const p=document.getElementById('pickerPrompt');
+  if(!activeSlot){
+    p.className='picker-prompt idle';
+    p.textContent='Click a card slot above to activate it, or drag any card directly onto a slot';
+  } else {
+    const names={h:['Hole Card 1','Hole Card 2'],c:['Flop 1','Flop 2','Flop 3','Turn','River']};
+    p.className='picker-prompt ready';
+    p.textContent='Picking for: '+names[activeSlot.type][activeSlot.idx]+' \u2014 click or drag a card below';
+  }
+}
+
+/* ── PLACE / REMOVE CARDS ──────────────────────────────────────────────────── */
+function isUsed(rank,suit){
+  const id=cardId(rank,suit);
+  return handCards.some(c=>c&&c.id===id)||commCards.some(c=>c&&c.id===id);
+}
+function onPickCard(rank,suit){
+  if(!activeSlot||isUsed(rank,suit)) return;
+  const card={rank,suit,id:cardId(rank,suit),color:SUIT_COLOR[suit]};
+  if(activeSlot.type==='h') handCards[activeSlot.idx]=card;
+  else commCards[activeSlot.idx]=card;
+  if(quizMode){
+    ['acStrength','acOuts','acStrategy'].forEach(id=>{
+      document.getElementById(id).classList.remove('quiz-revealed');
+      document.getElementById(id).classList.add('quiz-hidden');
+    });
+  }
+  advanceActiveSlot(); renderAllSlots(); refreshPickerUsed(); updateDealButtons(); runAnalysis();
+}
+function onDropCard(type,idx,rank,suit){
+  const id=cardId(rank,suit);
+  const current=(type==='h'?handCards[idx]:commCards[idx]);
+  if(isUsed(rank,suit)&&!(current&&current.id===id)) return;
+  if(type==='h') handCards[idx]=null; else commCards[idx]=null;
+  if(!isUsed(rank,suit)){
+    const card={rank,suit,id:cardId(rank,suit),color:SUIT_COLOR[suit]};
+    if(type==='h') handCards[idx]=card; else commCards[idx]=card;
+  }
+  if(quizMode){
+    ['acStrength','acOuts','acStrategy'].forEach(id2=>{
+      document.getElementById(id2).classList.remove('quiz-revealed');
+      document.getElementById(id2).classList.add('quiz-hidden');
+    });
+  }
+  activeSlot=null; updateSlotHighlights(); updatePrompt();
+  renderAllSlots(); refreshPickerUsed(); updateDealButtons(); runAnalysis();
+}
+function removeCard(type,idx){
+  if(type==='h') handCards[idx]=null; else commCards[idx]=null;
+  renderAllSlots(); refreshPickerUsed(); updateDealButtons(); runAnalysis();
+}
+function advanceActiveSlot(){
+  if(!activeSlot) return;
+  const order=[['h',0],['h',1],['c',0],['c',1],['c',2],['c',3],['c',4]];
+  const data={h:handCards,c:commCards};
+  const cur=order.findIndex(([t,i])=>t===activeSlot.type&&i===activeSlot.idx);
+  for(let s=1;s<=order.length;s++){
+    const[t,i]=order[(cur+s)%order.length];
+    if(!data[t][i]){activeSlot={type:t,idx:i};updateSlotHighlights();updatePrompt();return;}
+  }
+  activeSlot=null; updateSlotHighlights(); updatePrompt();
+}
+
+/* ── RENDER ─────────────────────────────────────────────────────────────────── */
+function buildPicker(){
+  const grid=document.getElementById('pickerGrid');
+  grid.innerHTML='';
+  for(const suit of SUITS){
+    const row=document.createElement('div'); row.className='suit-row';
+    const badge=document.createElement('div'); badge.className='suit-badge '+SUIT_COLOR[suit]; badge.textContent=suit; row.appendChild(badge);
+    for(const rank of RANKS){
+      const card=document.createElement('div');
+      card.className='picker-card '+SUIT_COLOR[suit];
+      card.id='p_'+cardId(rank,suit);
+      card.setAttribute('draggable','true');
+      card.innerHTML='<span>'+rank+'</span><span class="p-suit">'+suit+'</span>';
+      card.addEventListener('click',()=>onPickCard(rank,suit));
+      card.addEventListener('dragstart',e=>{
+        if(card.classList.contains('used')){e.preventDefault();return;}
+        dragData={rank,suit}; card.classList.add('dragging');
+        const ghost=document.getElementById('dragGhost');
+        ghost.className=SUIT_COLOR[suit];
+        document.getElementById('dg-rank').textContent=rank;
+        document.getElementById('dg-suit').textContent=suit;
+        e.dataTransfer.setDragImage(ghost,25,34);
+        e.dataTransfer.effectAllowed='copy';
+        e.dataTransfer.setData('text/plain',rank+'|'+suit);
+      });
+      card.addEventListener('dragend',()=>{ card.classList.remove('dragging'); dragData=null; });
+      row.appendChild(card);
+    }
+    grid.appendChild(row);
+  }
+}
+function refreshPickerUsed(){
+  const used=new Set();
+  handCards.forEach(c=>c&&used.add(c.id)); commCards.forEach(c=>c&&used.add(c.id));
+  document.querySelectorAll('.picker-card').forEach(el=>{ el.classList.toggle('used',used.has(el.id.slice(2))); });
+}
+function makePlayingCard(cardObj){
+  const div=document.createElement('div');
+  div.className='playing-card '+cardObj.color;
+  div.innerHTML='<div class="remove-overlay">\u2715 Remove</div>'
+    +'<div class="c-rank">'+cardObj.rank+'</div>'
+    +'<div class="c-suit-sm">'+cardObj.suit+'</div>'
+    +'<div class="c-center">'+cardObj.suit+'</div>'
+    +'<div class="c-bl"><div class="c-rank">'+cardObj.rank+'</div><div class="c-suit-sm">'+cardObj.suit+'</div></div>';
+  return div;
+}
+function attachDrop(el,type,idx){
+  el.addEventListener('dragover',e=>{
+    e.preventDefault();
+    const raw=e.dataTransfer.getData('text/plain');
+    const[r,s]=raw?raw.split('|'):[dragData&&dragData.rank,dragData&&dragData.suit];
+    if(!r||!s)return;
+    const current=(type==='h'?handCards[idx]:commCards[idx]);
+    const usedElsewhere=isUsed(r,s)&&!(current&&current.id===cardId(r,s));
+    el.classList.remove('drag-over','drag-reject');
+    el.classList.add(usedElsewhere?'drag-reject':'drag-over');
+  });
+  el.addEventListener('dragleave',()=>{ el.classList.remove('drag-over','drag-reject'); });
+  el.addEventListener('drop',e=>{
+    e.preventDefault(); el.classList.remove('drag-over','drag-reject');
+    const raw=e.dataTransfer.getData('text/plain');
+    const[rank,suit]=raw?raw.split('|'):[dragData&&dragData.rank,dragData&&dragData.suit];
+    if(rank&&suit) onDropCard(type,idx,rank,suit);
+  });
+}
+const HOLE_LABELS=['Card 1','Card 2'], COMM_LABELS=['F1','F2','F3','T','R'];
+function renderSlot(el,type,idx,cards,labels){
+  const wasActive=activeSlot&&activeSlot.type===type&&activeSlot.idx===idx;
+  el.innerHTML=''; el.className='card-slot'+(wasActive?' active':'');
+  attachDrop(el,type,idx);
+  if(cards[idx]){
+    const cardEl=makePlayingCard(cards[idx]);
+    cardEl.addEventListener('click',e=>{e.stopPropagation();removeCard(type,idx);});
+    el.appendChild(cardEl); el.onclick=null;
+  } else {
+    const ph=document.createElement('div'); ph.className='slot-placeholder';
+    ph.innerHTML='<span class="slot-icon">\uD83C\uDCA0</span>'+labels[idx];
+    el.appendChild(ph); el.onclick=()=>setActive(type,idx);
+  }
+}
+function renderAllSlots(){
+  for(let i=0;i<2;i++) renderSlot(slotEl('h',i),'h',i,handCards,HOLE_LABELS);
+  for(let i=0;i<5;i++) renderSlot(slotEl('c',i),'c',i,commCards,COMM_LABELS);
+  const n=commCards.filter(Boolean).length;
+  document.getElementById('stagePill').textContent=n===0?'Pre-Flop':n<=3?'Flop':n===4?'Turn':'River';
+}
+function resetAll(){
+  handCards=[null,null]; commCards=[null,null,null,null,null];
+  activeSlot=null; updateHandChart(null);
+  renderAllSlots(); refreshPickerUsed(); updatePrompt(); updateDealButtons(); resetAnalysisUI();
+}
+
+/* ── POKER LOGIC ────────────────────────────────────────────────────────────── */
+function combos5(arr){
+  const res=[],n=arr.length; if(n<5)return res;
+  for(let a=0;a<n-4;a++)for(let b=a+1;b<n-3;b++)for(let c=b+1;c<n-2;c++)
+  for(let d=c+1;d<n-1;d++)for(let e=d+1;e<n;e++) res.push([arr[a],arr[b],arr[c],arr[d],arr[e]]);
+  return res;
+}
+function checkStraight(s5){ return (s5[0]-s5[4]===4)||(s5[0]===14&&s5[1]===5&&s5[2]===4&&s5[3]===3&&s5[4]===2); }
+function straightHigh(s5){ return (s5[0]===14&&s5[1]===5)?5:s5[0]; }
+function scoreHand5(five){
+  const rv=five.map(c=>RV[c.rank]).sort((a,b)=>b-a);
+  const flush=new Set(five.map(c=>c.suit)).size===1;
+  const freq={};
+  for(const v of rv) freq[v]=(freq[v]||0)+1;
+  const entries=Object.entries(freq).sort((a,b)=>b[1]-a[1]||b[0]-a[0]);
+  const counts=entries.map(e=>+e[1]),topV=entries.map(e=>+e[0]);
+  const unique=[...new Set(rv)].sort((a,b)=>b-a);
+  const straight=unique.length===5&&checkStraight(unique);
+  const kicker=topV.reduce((acc,v,i)=>acc+v*Math.pow(15,4-i),0);
+  if(flush&&straight){const h=straightHigh(unique);return h===14?{rank:9,name:'Royal Flush',desc:'The absolute best hand.',kicker:h}:{rank:8,name:'Straight Flush',desc:rankLabel(h)+'-high straight flush.',kicker:h};}
+  if(counts[0]===4)return{rank:7,name:'Four of a Kind',desc:'Four '+rankLabel(topV[0])+'s.',kicker};
+  if(counts[0]===3&&counts[1]===2)return{rank:6,name:'Full House',desc:rankLabel(topV[0])+'s full of '+rankLabel(topV[1])+'s.',kicker};
+  if(flush)return{rank:5,name:'Flush',desc:rankLabel(rv[0])+'-high flush.',kicker};
+  if(straight){const h=straightHigh(unique);return{rank:4,name:'Straight',desc:rankLabel(h)+'-high straight.',kicker:h};}
+  if(counts[0]===3)return{rank:3,name:'Three of a Kind',desc:'Three '+rankLabel(topV[0])+'s.',kicker};
+  if(counts[0]===2&&counts[1]===2)return{rank:2,name:'Two Pair',desc:rankLabel(topV[0])+'s and '+rankLabel(topV[1])+'s.',kicker};
+  if(counts[0]===2)return{rank:1,name:'One Pair',desc:'A pair of '+rankLabel(topV[0])+'s.',kicker};
+  return{rank:0,name:'High Card',desc:rankLabel(rv[0])+'-high.',kicker};
+}
+function bestHandFrom(cards){
+  if(cards.length<5)return null;
+  let best=null;
+  for(const c of combos5(cards)){
+    const s=scoreHand5(c);
+    if(!best||s.rank>best.rank||(s.rank===best.rank&&s.kicker>best.kicker))best=s;
+  }
+  return best;
+}
+
+/* ── PRE-FLOP ───────────────────────────────────────────────────────────────── */
+function preFlopStrength(two){
+  const [a,b]=two;
+  const va=RV[a.rank],vb=RV[b.rank],hi=Math.max(va,vb),lo=Math.min(va,vb);
+  const suited=a.suit===b.suit,isPair=va===vb,gap=hi-lo;
+  if(isPair){
+    if(hi>=10)return{label:'Pocket '+rankLabel(hi)+'s',pct:80+Math.min((hi-10)*3,15),desc:'Premium pocket pair \u2014 raise it up!'};
+    if(hi>=7) return{label:'Pocket '+rankLabel(hi)+'s',pct:60,desc:'Middle pocket pair \u2014 play for a set.'};
+    return        {label:'Pocket '+rankLabel(hi)+'s',pct:45,desc:'Small pair \u2014 look to hit three-of-a-kind on the flop.'};
+  }
+  if(hi===14&&lo>=12)return{label:rankLabel(hi)+'-'+rankLabel(lo)+(suited?'s':'o'),pct:82,desc:suited?'Suited broadway \u2014 raise!':'Strong broadway hand.'};
+  if(hi===14&&lo>=10)return{label:rankLabel(hi)+'-'+rankLabel(lo)+(suited?'s':'o'),pct:72,desc:'Strong Ace \u2014 good for raising or calling.'};
+  if(hi===14&&suited) return{label:'A-'+rankLabel(lo)+' suited',pct:60,desc:'Suited Ace \u2014 great flush potential.'};
+  if(hi===14)         return{label:'A-'+rankLabel(lo)+' offsuit',pct:48,desc:'Weak kicker \u2014 play carefully.'};
+  if(hi>=13&&lo>=10)  return{label:rankLabel(hi)+'-'+rankLabel(lo)+(suited?'s':'o'),pct:70,desc:'Strong broadway \u2014 standard raise.'};
+  if(suited&&gap===1) return{label:rankLabel(hi)+'-'+rankLabel(lo)+' suited connector',pct:55,desc:'Great for straights & flushes.'};
+  if(suited&&gap===2) return{label:rankLabel(hi)+'-'+rankLabel(lo)+' suited one-gapper',pct:48,desc:'Decent drawing potential.'};
+  if(hi>=12&&lo>=9)   return{label:rankLabel(hi)+'-'+rankLabel(lo)+(suited?'s':'o'),pct:54,desc:'Reasonable to call or raise.'};
+  return{label:rankLabel(hi)+'-'+rankLabel(lo)+(suited?'s':'o'),pct:20+gap*2,desc:'Marginal \u2014 fold unless cheap from late position.'};
+}
+
+/* ── OUTS ───────────────────────────────────────────────────────────────────── */
+function calcOutsDetailed(hole,comm){
+  const known=[...hole,...comm],knownSet=new Set(known.map(c=>c.id));
+  const remaining=[];
+  for(const su of SUITS)for(const rk of RANKS){const id=cardId(rk,su);if(!knownSet.has(id))remaining.push({rank:rk,suit:su,id,color:SUIT_COLOR[su]});}
+  const curBest=bestHandFrom(known),curRank=curBest?curBest.rank:-1;
+  const groups={};let totalOuts=0;
+  for(const card of remaining){
+    const tb=bestHandFrom([...known,card]);
+    if(tb&&tb.rank>curRank){totalOuts++;groups[tb.name]=(groups[tb.name]||0)+1;}
+  }
+  const ORDER=['Royal Flush','Straight Flush','Four of a Kind','Full House','Flush','Straight','Three of a Kind','Two Pair','One Pair','High Card'];
+  const sorted=Object.entries(groups).sort((a,b)=>ORDER.indexOf(a[0])-ORDER.indexOf(b[0])).map(([name,count])=>({name,count}));
+  return{totalOuts,groups:sorted,deckLeft:remaining.length};
+}
+
+/* ── STRATEGY ───────────────────────────────────────────────────────────────── */
+function strategyTip(hole,comm,all){
+  if(hole.length<2)return null;
+  if(comm.length===0){
+    const info=preFlopStrength(hole);
+    const s=hole[0].suit===hole[1].suit;
+    if(info.pct>=75)return{action:'Raise',
+      why:info.label+' is a premium starting hand. Raising pre-flop builds a larger pot while you\'re ahead and forces weaker hands to pay or fold before getting lucky on the board.',
+      watch:'Even premium pairs can lose when the board runs bad. Stay alert to flush and straight draws on the flop, and don\'t be afraid to slow down against heavy resistance on a dangerous board.',
+      note:'Raise to about 3\xd7 the big blind. If someone re-raises (3-bets) you, slow down \u2014 they likely have a strong hand too.'};
+    if(info.pct>=52)return{action:'Call',
+      why:info.label+' is playable with real potential, but not strong enough to commit heavily pre-flop. '+(s?'The suited cards add hidden flush-draw equity. ':'')+'Calling (or a small raise) lets you see the flop cheaply and evaluate your position.',
+      watch:'Be cautious if someone raises big before you act. Hands in this range often have to fold to serious pressure, especially from early-position raisers.',
+      note:'Position matters a lot with hands like this. Acting last (button/cutoff) gives you far more information than acting from early position.'};
+    return{action:'Fold',
+      why:info.label+' is a weak starting hand. Even pairing one card on the flop can leave you dominated \u2014 an opponent holding a higher card of the same rank beats you at showdown even though you both have a pair.',
+      watch:'Marginal hands drain chips slowly over many hands. Don\'t convince yourself a hand "feels okay" when the math doesn\'t support it.',
+      note:'If you\'re in the big blind and can see the flop for free, that\'s fine. Otherwise, folding weak hands from early position is one of the most impactful fundamentals to build.'};
+  }
+  if(all.length>=5){
+    const best=bestHandFrom(all);if(!best)return null;
+    const flushPossible=SUITS.some(s=>comm.filter(c=>c&&c.suit===s).length>=3);
+    const boardRanks=comm.filter(Boolean).map(c=>RV[c.rank]).sort((a,b)=>b-a);
+    const connectedBoard=boardRanks.length>=3&&(boardRanks[0]-boardRanks[boardRanks.length-1]<=4);
+    if(best.rank>=7)return{action:'Raise',
+      why:best.name+' is one of the strongest possible holdings. Your main job is to get as much money into the pot before the hand ends \u2014 you\'re almost certainly ahead.',
+      watch:'Very little to fear here, but keep betting to prevent opponents drawing against you for free.',
+      note:'Lead with 50\u201375% of the pot, or raise if someone bets into you. Slowplaying (checking) a monster can lose value if opponents don\'t bet into you.'};
+    if(best.rank>=5)return{action:'Raise',
+      why:best.name+' wins the majority of showdowns. Betting for value means getting money in while you\'re the favorite \u2014 your opponents are paying too much to draw against you.',
+      watch:(flushPossible?'Three cards of the same suit are on board \u2014 a flush is possible for opponents. ':'')+(connectedBoard?'The board is connected \u2014 straight draws and completed straights are possible. ':'')+'Check-raises often signal a very strong hand.',
+      note:'Bet around 50\u201366% of the pot. This charges drawing hands the right price and builds the pot while you\'re ahead.'};
+    if(best.rank===4)return{action:'Raise',
+      why:best.name+' beats most common holdings: two pair, trips, and single pairs. Betting builds the pot while you have the advantage.',
+      watch:(flushPossible?'A completed flush beats your straight. Slow down against heavy action on a flush board. ':'')+'Big raises from opponents on scare cards are worth respecting.',
+      note:'A half-pot bet is solid. If raised, consider whether the board supports a hand that beats yours.'};
+    if(best.rank===3)return{action:'Call',
+      why:best.name+' is a strong hand \u2014 better than any pair or two pair. Bet for value, but moderately so you don\'t scare off weaker holdings.',
+      watch:'Opponents who show sudden aggression may have a straight or flush. '+(flushPossible?'A flush is possible on this board. ':'')+'Heavy re-raising is a signal to slow down.',
+      note:'A bet of 40\u201360% of the pot is a good line. Out of position, a smaller bet or check-call also works.'};
+    if(best.rank===2)return{action:'Call',
+      why:best.name+' is decent but vulnerable \u2014 trips, straights, and flushes all beat you. See more cards without over-investing.',
+      watch:(connectedBoard?'The board is connected \u2014 straights are possible. ':'')+(flushPossible?'Three suited cards out \u2014 a flush is in play. ':'')+'Large bets on scary boards deserve careful thought.',
+      note:'Check or call small-to-medium bets. Save the big pots for hands you\'re very confident in.'};
+    if(best.rank===1)return{action:'Call',
+      why:best.name+' is a weak holding for showdown. Many opponents will improve to two pair or better as the board fills out.',
+      watch:'Study the board: connected cards can give opponents straights, three of a suit can give flushes. Heavy betting on a coordinated board is a warning sign.',
+      note:'Call small bets to see if you improve, but avoid calling large bets with just one pair unless you have a strong read that your opponent is bluffing.'};
+    return{action:'Fold',
+      why:'High card only \u2014 you didn\'t connect with the board, and with no pair, draw, or flush, you\'re almost certainly losing at showdown.',
+      watch:'The only reason to continue is a well-planned bluff that tells a believable story. Pure bluffs require reading your opponent carefully.',
+      note:'For newer players, folding here is almost always right. Save your chips for spots with real equity.'};
+  }
+  const{totalOuts}=calcOutsDetailed(hole,comm);
+  const cToGo=5-comm.length,equity=Math.min(cToGo===2?totalOuts*4:totalOuts*2,100);
+  if(totalOuts===0)return{action:'Fold',
+    why:'You have no outs \u2014 none of the remaining cards would improve your hand enough to win. Calling any bet here burns chips with no realistic path to the pot.',
+    watch:'The only exception is checking and seeing the next card for free. Any bet from an opponent is a fold.',
+    note:'Use this as a learning moment: think about what cards would have helped, and what draws to look for in future hands.'};
+  if(equity>=35)return{action:'Raise',
+    why:'With '+totalOuts+' outs and ~'+equity+'% equity, semi-bluffing (raising with a draw) gives you two ways to win: your opponent folds now, or you hit your hand on the next card.',
+    watch:'Make sure your outs actually win the pot. A card completing your flush could also give the board a dangerous combination. Always consider the best possible hand given the new card.',
+    note:'If your opponent calls and you miss, a follow-up bet on the next card (a "second barrel") keeps the pressure on.'};
+  if(equity>=20)return{action:'Call',
+    why:'With '+totalOuts+' outs and ~'+equity+'% equity, you have a solid draw. In '+equity+' out of 100 similar spots, you\'d hit your hand \u2014 that\'s meaningful equity you shouldn\'t abandon.',
+    watch:'Compare your equity (~'+equity+'%) to pot odds \u2014 if calling costs more than ~'+equity+'% of the total pot, the math tips against you. Check the Pot Odds panel.',
+    note:'Calling is correct if the price is right. A large re-raise changes the calculation and may make folding correct.'};
+  if(equity>=10)return{action:'Call',
+    why:'With '+totalOuts+' outs and ~'+equity+'% equity, this is a weak draw. Calling is only profitable if the bet is small relative to the pot.',
+    watch:'Use the Pot Odds panel to confirm whether calling makes mathematical sense. Chasing weak draws at bad prices is one of the most common and costly poker mistakes.',
+    note:'If you can check and see the card for free, always do so. Never pay for information you can get for nothing.'};
+  return{action:'Fold',
+    why:'Only '+totalOuts+' out'+(totalOuts===1?'':'s')+' (~'+equity+'% equity). Almost no realistic path to improving \u2014 continuing against any bet wastes chips.',
+    watch:'If you can check for free, that\'s fine. Against any bet, this is a clear fold.',
+    note:'Getting comfortable folding weak draws is one of the most valuable poker habits to build. Protecting your stack means you\'ll have chips for genuinely strong spots.'};
+}
+
+/* ── POT ODDS ───────────────────────────────────────────────────────────────── */
+function potOddsHtml(hole,comm){
+  const pot=parseFloat(document.getElementById('potSize').value);
+  const bet=parseFloat(document.getElementById('betSize').value);
+  if(!pot||!bet||pot<=0||bet<=0)return '<span class="empty-msg">Enter pot &amp; bet amounts above</span>';
+  const total=pot+bet,potOddsPct=(bet/total*100).toFixed(1);
+  let equityPct=null;
+  if(hole.length===2&&comm.length>=3&&comm.length<5){
+    const{totalOuts}=calcOutsDetailed(hole,comm);
+    const cToGo=5-comm.length;
+    equityPct=Math.min(cToGo===2?totalOuts*4:totalOuts*2,100);
+  }
+  let html='<div><strong style="color:var(--cream)">Pot Odds:</strong> '+potOddsPct+'%<span style="font-size:0.7rem;color:var(--cream-dim)"> \u2014 need \u2265'+potOddsPct+'% equity to call profitably</span></div>'
+    +'<div><strong style="color:var(--cream)">Total pot after call:</strong> $'+total.toFixed(0)+'</div>';
+  if(equityPct!==null){
+    const good=equityPct>=parseFloat(potOddsPct);
+    html+='<div><strong style="color:var(--cream)">Your draw equity:</strong> ~'+equityPct+'%</div>'
+      +'<div class="'+(good?'good':'bad')+'" style="margin-top:0.3rem">'
+      +(good?'\u2713 Profitable call \u2014 equity ('+equityPct+'%) beats pot odds ('+potOddsPct+'%)'
+            :'\u2717 Unprofitable call \u2014 equity ('+equityPct+'%) below pot odds ('+potOddsPct+'%). Consider folding.')
+      +'</div>';
+  } else {
+    html+='<div style="color:var(--cream-dim);font-size:0.72rem;margin-top:0.2rem">Add hole cards + flop to compare equity vs pot odds</div>';
+  }
+  return html;
+}
+
+/* ── RUN ANALYSIS ───────────────────────────────────────────────────────────── */
+function runAnalysis(){
+  const hole=handCards.filter(Boolean),comm=commCards.filter(Boolean),all=[...hole,...comm];
+
+  // -- Hand Strength + Chart Highlight --
+  const strEl=document.getElementById('aStrength');
+  let chartRank=null;
+  if(hole.length===0){
+    strEl.innerHTML='<p class="empty-msg">Deal your hole cards to begin</p>';
+  } else if(hole.length===2&&comm.length===0){
+    const info=preFlopStrength(hole);
+    strEl.innerHTML='<div class="hand-name">'+info.label+'</div>'
+      +'<div class="rank-bar-bg"><div class="rank-bar-fill" style="width:'+info.pct+'%"></div></div>'
+      +'<div class="hand-sub">'+info.desc+'</div>';
+    // Pre-flop: highlight One Pair for pocket pairs, High Card otherwise
+    chartRank = info.label.startsWith('Pocket') ? 1 : 0;
+  } else if(all.length>=5){
+    const best=bestHandFrom(all);
+    if(best){
+      strEl.innerHTML='<div class="hand-name">'+best.name+'</div>'
+        +'<div class="rank-bar-bg"><div class="rank-bar-fill" style="width:'+Math.max(Math.round(best.rank/9*100),8)+'%"></div></div>'
+        +'<div class="hand-sub">'+best.desc+'</div>';
+      chartRank=best.rank;
+    }
+  } else {
+    strEl.innerHTML='<p class="empty-msg">Add the flop to evaluate your full hand</p>';
+    // Partial flop + hole: try to get partial best
+    if(all.length>=2){
+      // Show what we have with available cards — at least 2 hole cards
+      // Just highlight High Card or One Pair based on hole cards
+      const va=RV[hole[0].rank],vb=RV[hole[1].rank];
+      chartRank=(va===vb)?1:0;
+    }
+  }
+  updateHandChart(chartRank);
+
+  // -- Outs --
+  const outsEl=document.getElementById('aOuts');
+  if(hole.length===2&&comm.length>=3&&comm.length<5){
+    const{totalOuts,groups,deckLeft}=calcOutsDetailed(hole,comm);
+    const cToGo=5-comm.length,equity=Math.min(cToGo===2?totalOuts*4:totalOuts*2,100);
+    const maxCount=groups.length?Math.max(...groups.map(g=>g.count)):1;
+    const barsHtml=groups.length===0
+      ?'<div class="empty-msg" style="font-size:0.73rem">No outs \u2014 hand cannot improve</div>'
+      :groups.map(g=>'<div class="out-row"><span class="out-row-label">'+g.name+'</span><span class="out-row-count">'+g.count+' out'+(g.count!==1?'s':'')+'</span></div>'
+        +'<div class="out-mini-bar-bg"><div class="out-mini-bar-fill" style="width:'+Math.round(g.count/maxCount*100)+'%"></div></div>').join('');
+    outsEl.innerHTML='<div class="outs-stats">'
+      +'<div class="big-stat"><div class="big-num">'+totalOuts+'</div><div class="big-lbl">Total Outs</div></div>'
+      +'<div class="big-stat"><div class="big-num">'+equity+'%</div><div class="big-lbl">~Equity</div></div>'
+      +'</div><div class="outs-breakdown">'+barsHtml+'</div>'
+      +'<div class="rule-note"><strong>Rule of '+(cToGo===2?'4':'2')+':</strong> outs \xd7 '+(cToGo===2?'4':'2')+' \u2248 chance to improve. '
+      +cToGo+' card'+(cToGo>1?'s':'')+' to come \xb7 '+deckLeft+' unseen cards.</div>';
+  } else if(comm.length===5&&hole.length===2){
+    const best=bestHandFrom(all);
+    outsEl.innerHTML='<div class="hand-name" style="font-size:1.1rem">'+(best?best.name:'\u2014')+'</div>'
+      +'<div class="hand-sub" style="margin-top:0.3rem">Final hand \u2014 no more cards to come.</div>';
+  } else if(hole.length<2){
+    outsEl.innerHTML='<p class="empty-msg">Available after flop is dealt</p>';
+  } else {
+    outsEl.innerHTML='<p class="empty-msg">Need 2 hole cards + flop to calculate outs</p>';
+  }
+
+  // -- Strategy --
+  const stratEl=document.getElementById('aStrategy');
+  const tip=strategyTip(hole,comm,all);
+  if(tip){
+    stratEl.innerHTML='<div class="action-badge badge-'+tip.action.toLowerCase()+'">'+tip.action+'</div>'
+      +'<div class="tip-section"><div class="tip-label">Why</div><div class="tip-text">'+tip.why+'</div></div>'
+      +'<div class="tip-section"><div class="tip-label">Watch For</div><div class="tip-watch">'+tip.watch+'</div></div>'
+      +'<div class="tip-note">'+tip.note+'</div>';
+  } else {
+    stratEl.innerHTML='<p class="empty-msg">Advice appears as cards are dealt</p>';
+  }
+
+  // -- Pot Odds --
+  document.getElementById('aPotOdds').innerHTML=potOddsHtml(hole,comm);
+}
+
+function resetAnalysisUI(){
+  document.getElementById('aStrength').innerHTML='<p class="empty-msg">Deal your hole cards to begin</p>';
+  document.getElementById('aOuts').innerHTML='<p class="empty-msg">Available after flop is dealt</p>';
+  document.getElementById('aStrategy').innerHTML='<p class="empty-msg">Advice appears as cards are dealt</p>';
+  document.getElementById('aPotOdds').innerHTML='<span class="empty-msg">Enter amounts above to calculate</span>';
+  if(quizMode){
+    ['acStrength','acOuts','acStrategy'].forEach(id=>{
+      document.getElementById(id).classList.remove('quiz-revealed');
+      document.getElementById(id).classList.add('quiz-hidden');
+    });
+  }
+}
+
+/* ── INIT ───────────────────────────────────────────────────────────────────── */
+buildHandChart();
+buildPicker();
+renderAllSlots();
+updatePrompt();
+updateDealButtons();
+</script>
+</body>
+</html>
